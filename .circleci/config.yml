@@ -6,7 +6,7 @@ version: 2.1
 parameters:
   setup-ref:
     type: string
-    default: "148d9fb2d83373d1a19f398c1b8b518612f5db03"
+    default: "v1.23.1"
 
 orbs:
   setup-vp: https://raw.githubusercontent.com/voidzero-dev/setup-vp/<< pipeline.parameters.setup-ref >>/circleci/setup-vp.yml
@@ -54,11 +54,25 @@ jobs:
       - image: cimg/node:24.11
     steps:
       - checkout
+      - run: node --version
       - setup-vp/setup:
           setup-ref: << pipeline.parameters.setup-ref >>
           version: "1.10.0"
-          node-version: "24"
+          node-version: 24.x
           cache: true
+      - run:
+          name: Verify that Vite+ activated Node.js 24
+          command: |
+            node --version
+            vp env current --json | node -e '
+              const assert = require("node:assert/strict");
+              const { node } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              console.log(node);
+              assert.equal(node.mode, "managed");
+              assert.match(node.version, /^24\./);
+              assert.equal(process.versions.node, node.version);
+              assert.equal(process.versions.node, process.env.SETUP_VP_INSTALLED_NODE_VERSION);
+            '
       - run: node smoke.cjs
       - run: vp check
       - run:
