@@ -10,6 +10,7 @@ parameters:
 
 orbs:
   setup-vp: https://raw.githubusercontent.com/voidzero-dev/setup-vp/<< pipeline.parameters.setup-ref >>/circleci/setup-vp.yml
+  repro: https://raw.githubusercontent.com/voidzero-dev/setup-vp/v1.23.0/circleci/setup-vp.yml
 
 commands:
   check:
@@ -47,6 +48,30 @@ commands:
             "
 
 jobs:
+  vp-check:
+    parameters:
+      ignore-generated:
+        type: boolean
+        default: false
+    docker:
+      - image: cimg/node:24.11
+    steps:
+      - checkout
+      - repro/setup:
+          setup-ref: v1.23.0
+          version: "1.10.0"
+          node-version: "24"
+          cache: true
+      - run: node smoke.cjs
+      - when:
+          condition: << parameters.ignore-generated >>
+          steps:
+            - run:
+                name: Ignore the orb's generated directories
+                command: |
+                  printf '%s\n' '/.setup-vp/' '/.setup-vp-cache/' >> .gitignore
+      - run: vp check
+
   # The key is new in each workflow, so a cache from an earlier pipeline cannot be an exact hit.
   # The first run must miss. Then the hit in `cache-hit` proves that this runtime saved the cache.
   install:
@@ -121,6 +146,13 @@ jobs:
             test "$SETUP_VP_CACHE_HIT" = false
 
 workflows:
+  reproduce-vp-check:
+    jobs:
+      - vp-check:
+          name: check-with-generated-files
+      - vp-check:
+          name: check-with-ignore-rules
+          ignore-generated: true
   e2e:
     jobs:
       - install
