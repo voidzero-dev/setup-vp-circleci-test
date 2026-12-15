@@ -6,7 +6,7 @@ version: 2.1
 parameters:
   setup-ref:
     type: string
-    default: "6d29d1679fd9aba15498590137f9ef369ca497c5"
+    default: "148d9fb2d83373d1a19f398c1b8b518612f5db03"
 
 orbs:
   setup-vp: https://raw.githubusercontent.com/voidzero-dev/setup-vp/<< pipeline.parameters.setup-ref >>/circleci/setup-vp.yml
