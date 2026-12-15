@@ -6,7 +6,7 @@ version: 2.1
 parameters:
   setup-ref:
     type: string
-    default: main
+    default: "v1.23.1"
 
 orbs:
   setup-vp: https://raw.githubusercontent.com/voidzero-dev/setup-vp/<< pipeline.parameters.setup-ref >>/circleci/setup-vp.yml
@@ -17,6 +17,8 @@ commands:
       - run:
           name: Check Vite+ in a later step
           command: |
+            test ! -e .setup-vp
+            test ! -e .setup-vp-cache
             vp --version
             node -e "require('is-number')"
             echo "setup-ref: << pipeline.parameters.setup-ref >>"
@@ -47,6 +49,39 @@ commands:
             "
 
 jobs:
+  vp-check:
+    docker:
+      - image: cimg/node:24.11
+    steps:
+      - checkout
+      - run: node --version
+      - setup-vp/setup:
+          setup-ref: << pipeline.parameters.setup-ref >>
+          version: "1.10.0"
+          node-version: 24.x
+          cache: true
+      - run:
+          name: Verify that Vite+ activated Node.js 24
+          command: |
+            node --version
+            vp env current --json | node -e '
+              const assert = require("node:assert/strict");
+              const { node } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              console.log(node);
+              assert.equal(node.mode, "managed");
+              assert.match(node.version, /^24\./);
+              assert.equal(process.versions.node, node.version);
+              assert.equal(process.versions.node, process.env.SETUP_VP_INSTALLED_NODE_VERSION);
+            '
+      - run: node smoke.cjs
+      - run: vp check
+      - run:
+          name: Check that setup left no generated files in the checkout
+          command: |
+            test ! -e .setup-vp
+            test ! -e .setup-vp-cache
+            test ! -e .gitignore
+
   # The key is new in each workflow, so a cache from an earlier pipeline cannot be an exact hit.
   # The first run must miss. Then the hit in `cache-hit` proves that this runtime saved the cache.
   install:
@@ -96,7 +131,7 @@ jobs:
           command: |
             echo "SETUP_VP_CACHE_HIT=$SETUP_VP_CACHE_HIT"
             test "$SETUP_VP_CACHE_HIT" = false
-            test ! -e .setup-vp-cache
+            test ! -e /tmp/setup-vp-circleci/snapshot
       - run:
           name: Install after setup
           command: |
@@ -121,6 +156,9 @@ jobs:
             test "$SETUP_VP_CACHE_HIT" = false
 
 workflows:
+  reproduce-vp-check:
+    jobs:
+      - vp-check
   e2e:
     jobs:
       - install
